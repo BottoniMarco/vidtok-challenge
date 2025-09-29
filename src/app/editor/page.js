@@ -26,6 +26,7 @@ export default function EditorPage() {
 
   useEffect(() => {
     try {
+      // Load original images to maintain order
       const originalImages = load('VIDTOK_IMAGES', [])
 
       if (!originalImages || originalImages.length === 0) {
@@ -34,10 +35,43 @@ export default function EditorPage() {
         return
       }
 
-      const videoImages = originalImages.map(img => ({
-        url: img.url,
-        caption: img.prompt || ''
-      }))
+      // Load canvas state to get edited images
+      const canvasData = load('VIDTOK_CANVAS', null)
+      let videoImages = []
+
+      if (canvasData && canvasData.objects) {
+        // Create a map of canvas images by their original index for matching
+        const canvasImageMap = new Map()
+        const imageObjects = canvasData.objects.filter(obj => obj.type === 'image')
+
+        imageObjects.forEach(obj => {
+          if (obj.vidtokOriginalIndex !== undefined) {
+            canvasImageMap.set(obj.vidtokOriginalIndex, obj.src)
+          }
+        })
+
+        // Maintain original order, but use edited images where available
+        videoImages = originalImages.map((originalImg, index) => {
+          const editedUrl = canvasImageMap.get(index)
+          let finalUrl = editedUrl || originalImg.url
+
+          // Add cache busting for edited images to ensure fresh load
+          if (editedUrl) {
+            finalUrl = finalUrl + (finalUrl.includes('?') ? '&' : '?') + 't=' + Date.now()
+          }
+
+          return {
+            url: finalUrl,
+            caption: originalImg.prompt || ''
+          }
+        })
+      } else {
+        // No canvas data, use original images
+        videoImages = originalImages.map(img => ({
+          url: img.url,
+          caption: img.prompt || ''
+        }))
+      }
 
       setImages(videoImages)
       setIsLoading(false)
@@ -135,6 +169,7 @@ export default function EditorPage() {
                 height: '100%'
               }}>
                 <Player
+                  key={images.map(img => img.url).join(',')} // Force re-render when URLs change
                   component={Video}
                   inputProps={{
                     images,

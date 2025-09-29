@@ -9,7 +9,7 @@ import ToolSidebar from './ToolSidebar'
 // Configure fabric.js to include custom properties
 const _toObject = fabric.Object.prototype.toObject
 fabric.Object.prototype.toObject = function(props) {
-  return _toObject.call(this, ['vidtokPrompt'].concat(props || []))
+  return _toObject.call(this, ['vidtokPrompt', 'vidtokOriginalIndex', 'vidtokOriginalUrl'].concat(props || []))
 }
 
 const CanvasBoard = forwardRef(({ images, savedCanvas, onChange, onActiveObjectChange, onEditReplace, activeTool = 'hand', toolSidebarActions }, ref) => {
@@ -244,7 +244,9 @@ const CanvasBoard = forwardRef(({ images, savedCanvas, onChange, onActiveObjectC
             scaleX: scale,
             scaleY: scale,
             cornerStyle: 'circle',
-            vidtokPrompt: image.prompt || ''
+            vidtokPrompt: image.prompt || '',
+            vidtokOriginalIndex: index,
+            vidtokOriginalUrl: image.url
           })
 
           canvas.add(img)
@@ -300,8 +302,10 @@ const CanvasBoard = forwardRef(({ images, savedCanvas, onChange, onActiveObjectC
       const canvas = fabricCanvasRef.current
       const activeObj = canvas?.getActiveObject()
       if (activeObj && activeObj.type === 'image') {
-        activeObj.set('vidtokPrompt', newPrompt)
-        fabric.Image.fromURL(newUrl, (newImg) => {
+        // Add cache busting to ensure fresh image load
+        const cacheBustedUrl = newUrl + (newUrl.includes('?') ? '&' : '?') + 't=' + Date.now()
+
+        fabric.Image.fromURL(cacheBustedUrl, (newImg) => {
           if (!newImg) {
             console.error('Failed to create new image from URL:', newUrl)
             return
@@ -314,13 +318,18 @@ const CanvasBoard = forwardRef(({ images, savedCanvas, onChange, onActiveObjectC
             scaleY: activeObj.scaleY,
             angle: activeObj.angle,
             vidtokPrompt: newPrompt,
+            vidtokOriginalIndex: activeObj.vidtokOriginalIndex,
+            vidtokOriginalUrl: activeObj.vidtokOriginalUrl,
             cornerStyle: 'circle'
           })
+
+          // Remove old image and add new one
           canvas.remove(activeObj)
           canvas.add(newImg)
           canvas.setActiveObject(newImg)
           canvas.requestRenderAll()
 
+          // Save to localStorage and notify parent
           const json = canvas.toJSON()
           save('VIDTOK_CANVAS', json)
           onChange?.(json)

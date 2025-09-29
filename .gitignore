@@ -19,7 +19,6 @@ Thumbs.db
 
 # env & secrets
 .env*
-!.env.local.example
 
 # editor settings
 .vscode/
